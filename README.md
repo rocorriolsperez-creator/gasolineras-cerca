@@ -14,7 +14,7 @@ Con el botón **Buscar por** se elige el carburante o el tipo de cargador.
 |---|---|
 | Precios de carburantes | Cada media hora mientras la app está abierta, y siempre al abrirla |
 | Histórico y previsión | Al cambiar el día |
-| Electrolineras y sus precios | Una vez al día: el servidor local los descarga al arrancar si el archivo no es de hoy, y también si se queda abierto de un día para otro. Tarda unos diez minutos y mientras tanto se ve lo anterior. El precio que cambia con la hora se recalcula solo |
+| Electrolineras y sus precios | Una vez al día: el servidor local los descarga al arrancar si el archivo no es de hoy, y también si se queda abierto de un día para otro. Tarda entre diez y veinte minutos y mientras tanto se ve lo anterior. El precio que cambia con la hora se recalcula solo |
 | Cafeterías, aire y aseos | Una vez al día por provincia |
 
 Una ficha abierta se actualiza sola cuando llegan datos nuevos. En la barra inferior se ve de cuándo son. Si una descarga falla o llega incompleta se conserva lo anterior y se vuelve a intentar.
@@ -60,7 +60,7 @@ Salen de la API de REVE (<https://www.mapareve.es/docs/api/external/v1>), que ex
 - **Fuera del ranking:** los cargadores sin precio, los que declaran 0 € (puede ser gratis o estar sin rellenar) y los de más de 1,5 € por kWh, que son errores.
 - **Sin tendencia:** REVE no publica el histórico.
 
-Cada página de REVE se puede pedir 5 veces por hora y una descarga completa son unas 615 páginas.
+REVE admite cada consulta 5 veces por hora y tiene además un límite global por hora. Una descarga completa son unas 615 páginas: cabe una por hora, no dos. Si se supera contesta 429 y, si se insiste, su cortafuegos bloquea la conexión un tiempo; por eso el guion se detiene al primer aviso y no conviene lanzarlo a mano varias veces.
 
 ## En el móvil
 

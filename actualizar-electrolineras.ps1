@@ -5,11 +5,13 @@
 # que crea guardar-clave.ps1 (este ordenador).
 param(
   [string]$Destino = (Join-Path $PSScriptRoot 'app\datos\electrolineras.json'),
-  [string]$Copia = ''   # para pruebas: carpeta con las paginas ya descargadas
+  # Para pruebas: carpeta con las paginas ya descargadas, u otro servidor.
+  [string]$Copia = '',
+  [string]$Base = 'https://www.mapareve.es/api/external/v1',
+  [int]$Pausa = 20
 )
 
 $ErrorActionPreference = 'Stop'
-$base = 'https://www.mapareve.es/api/external/v1'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $utf8 = New-Object Text.UTF8Encoding($false)
 # Con la consola en UTF-8, PowerShell 5.1 pone una marca (BOM) delante de lo que se
@@ -40,22 +42,29 @@ function Get-Clave {
 }
 
 # La clave se pasa a curl por la entrada estandar: asi no aparece ni en la lista de
-# procesos ni en ningun archivo. REVE admite pocas consultas: cuatro a la vez.
-function Save-Pagina([string]$Ruta, [string]$Letra, [string]$Paginas, [string]$Cabeceras) {
-  $ErrorActionPreference = 'Continue'   # un aviso de reintento de curl no es un fallo; decide su codigo
-  $cfg = @("header = `"x-api-key: $script:clave`"", "url = `"$base$Ruta`?limit=100&page=$Paginas`"")
-  $cfg += if ($Cabeceras) { "output = `"$($tmp.Replace('\', '/'))/$Letra-1.json`""; "dump-header = `"$($Cabeceras.Replace('\', '/'))`"" } else { "output = `"$($tmp.Replace('\', '/'))/$Letra-#1.json`"" }
-  ($cfg -join "`n") | & curl.exe --silent --show-error --fail --fail-early --compressed --retry 3 --retry-delay 5 --retry-max-time 180 --max-time 90 --parallel --parallel-max 4 -K -
-  if ($LASTEXITCODE -ne 0) { throw "la descarga de REVE ha fallado (curl $LASTEXITCODE)" }
+# procesos ni en ningun archivo. REVE admite cada consulta 5 veces por hora y tiene
+# ademas un limite global por hora: cabe una descarga completa, no dos. Si contesta 429
+# o 403 se para en seco, porque insistir hace que su cortafuegos bloquee la conexion.
+function Save-Paginas([string]$Ruta, [string]$Letra, [int[]]$Paginas) {
+  $ErrorActionPreference = 'Continue'   # un aviso de curl no es un fallo; deciden los codigos
+  for ($vuelta = 1; ; $vuelta++) {
+    $cfg = @("header = `"x-api-key: $script:clave`"")
+    foreach ($p in $Paginas) { $cfg += "url = `"$Base$Ruta`?limit=100&page=$p`"", "output = `"$($tmp.Replace('\', '/'))/$Letra-$p.json`"" }
+    $lineas = @(($cfg -join "`n") | & curl.exe --silent --show-error --fail --fail-early --remove-on-error --compressed --max-time 90 --parallel --parallel-max 3 --write-out '%{http_code} %header{total-pages}\n' -K -)
+    $curl = $LASTEXITCODE
+    if ($lineas -match '^429') { throw 'REVE ha llegado a su limite de consultas por hora' }
+    if ($lineas -match '^40[13]') { throw 'REVE ha rechazado la consulta: la clave no vale o ha bloqueado esta conexion' }
+    $Paginas = @($Paginas | Where-Object { -not (Test-Path -LiteralPath (Join-Path $tmp "$Letra-$_.json")) })
+    if ($curl -eq 0 -and -not $Paginas.Count) { return $lineas }
+    if ($vuelta -ge 5 -or -not $Paginas.Count) { throw "la descarga de REVE ha fallado (curl $curl)" }
+    Start-Sleep -Seconds $Pausa
+  }
 }
 function Save-Todo([string]$Ruta, [string]$Letra) {
-  $cab = Join-Path $tmp "$Letra.txt"
-  Save-Pagina $Ruta $Letra '1' $cab
-  $t = [IO.File]::ReadAllText($cab)
-  $paginas = [int][regex]::Match($t, '(?im)^total-pages:\s*(\d+)').Groups[1].Value
-  if ($paginas -lt 2) { throw 'REVE no ha indicado cuantas paginas hay' }
-  Save-Pagina $Ruta $Letra "[2-$paginas]" ''
-  Write-Host "  ${Ruta}: $paginas paginas"
+  $total = [int][regex]::Match("$(Save-Paginas $Ruta $Letra @(1))", '200 (\d+)').Groups[1].Value
+  if ($total -lt 2) { throw 'REVE no ha indicado cuantas paginas hay' }
+  [void](Save-Paginas $Ruta $Letra (2..$total))
+  Write-Host "  ${Ruta}: $total paginas"
 }
 function Read-Todo([string]$Carpeta, [string]$Letra) {
   foreach ($f in Get-ChildItem -LiteralPath $Carpeta -Filter "$Letra-*.json") { $js.DeserializeObject([IO.File]::ReadAllText($f.FullName)) }
