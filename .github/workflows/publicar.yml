@@ -43,6 +43,8 @@ jobs:
             Write-Host "::notice::Falta el secreto REVE_API_KEY: se publica con las electrolineras del repositorio. REVE responde $codigo desde GitHub (403 json = accesible, 403 html = bloqueado, 000 = sin conexion)"
             exit 0
           }
+          # Al subir cambios no se descarga: varias subidas seguidas agotarian el limite de REVE.
+          if ($env:GITHUB_EVENT_NAME -eq 'push') { exit 0 }
           $texto = [IO.File]::ReadAllText("$PWD\app\datos\electrolineras.json")
           $dia = [regex]::Match($texto, '"fecha":"(\d{4}-\d\d-\d\d)').Groups[1].Value
           if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -and $dia -eq [DateTime]::UtcNow.ToString('yyyy-MM-dd')) {
