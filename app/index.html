@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gasolineras cerca</title>
+<meta name="description" content="Gasolineras y electrolineras de tu zona, con mapa, precios oficiales de los carburantes, ranking y previsión para mañana.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="iconos/icono-iphone-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+<div id="mapa" aria-label="Mapa de gasolineras y electrolineras"></div>
+
+<header id="cabecera">
+  <h1>Gasolineras cerca</h1>
+  <button id="buscar-por" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="menu-buscar"></button>
+</header>
+<div id="menu-buscar" role="listbox" aria-label="Buscar por" hidden></div>
+
+<button id="flecha" type="button" hidden aria-label="Volver a mi ubicación">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 17-7-4-7 4z"/></svg><span>Tu ubicación</span>
+</button>
+
+<div id="controles">
+  <button id="acercar" type="button" aria-label="Acercar el mapa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="alejar" type="button" aria-label="Alejar el mapa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  <button id="ubicar" type="button" aria-label="Seguir mi ubicación" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+</div>
+
+<div id="pie">
+  <div id="aviso" role="status" hidden><p></p><div class="acciones"></div></div>
+  <button id="resumen" type="button" hidden></button>
+</div>
+
+<aside id="ficha" aria-label="Datos de la estación" hidden></aside>
+
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<script src="modelo.js"></script>
+<script src="datos.js"></script>
+<script src="util.js"></script>
+<script src="menu.js"></script>
+<script src="ficha-ev.js"></script>
+<script src="ficha.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
