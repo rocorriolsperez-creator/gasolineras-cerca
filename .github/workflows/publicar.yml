@@ -23,25 +23,36 @@ jobs:
   preparar:
     # El guion usa Windows PowerShell 5.1, igual que en el ordenador.
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
+    outputs:
+      electrolineras: ${{ steps.electrolineras.outcome }}
     steps:
       - uses: actions/checkout@v6
 
-      # Si el Ministerio falla se publica igualmente con el registro anterior.
+      # Si REVE falla se publica igualmente con los datos anteriores y se avisa al final.
       - name: Actualizar electrolineras
+        id: electrolineras
         continue-on-error: true
         shell: powershell
+        env:
+          REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
         run: |
+          if (-not $env:REVE_API_KEY) {
+            # Sin clave REVE contesta 403: eso ya indica que se puede llegar desde GitHub.
+            $codigo = curl.exe --silent --output NUL --write-out '%{http_code}' --max-time 40 'https://www.mapareve.es/api/external/v1/cpos?limit=1'
+            Write-Host "::notice::Falta el secreto REVE_API_KEY: se publica con las electrolineras del repositorio. REVE responde $codigo desde GitHub (403 = accesible, 000 = sin conexion)"
+            exit 0
+          }
           $texto = [IO.File]::ReadAllText("$PWD\app\datos\electrolineras.json")
           $dia = [regex]::Match($texto, '"fecha":"(\d{4}-\d\d-\d\d)').Groups[1].Value
           if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -and $dia -eq [DateTime]::UtcNow.ToString('yyyy-MM-dd')) {
-            Write-Host "El registro ya es el de hoy ($dia)"
+            Write-Host "Las electrolineras ya son las de hoy ($dia)"
             exit 0
           }
           .\actualizar-electrolineras.ps1
           exit $LASTEXITCODE
 
-      - name: Guardar el registro nuevo
+      - name: Guardar los datos nuevos
         continue-on-error: true
         shell: bash
         run: |
@@ -67,3 +78,14 @@ jobs:
     steps:
       - id: pagina
         uses: actions/deploy-pages@v4
+
+  # Con la app ya publicada, marca la ejecucion en rojo para que GitHub avise.
+  avisar:
+    needs: [preparar, publicar]
+    if: needs.preparar.outputs.electrolineras == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo '::error::No se han podido actualizar las electrolineras. La app sigue publicada con los datos anteriores.'
+          exit 1
