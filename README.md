@@ -57,6 +57,8 @@ Mientras no haya clave, la app muestra las electrolineras en un tono neutro, sin
 
 ## En el móvil
 
+**<https://rocorriolsperez-creator.github.io/gasolineras-cerca/>**
+
 Es una web instalable: se abre su dirección en el móvil y se añade a la pantalla de inicio. No pasa por Google Play ni por la App Store, y cada cambio publicado llega solo al volver a abrirla.
 
 - **Android (Chrome):** botón «Instalar» que muestra la app, o menú ⋮ → «Instalar y crear acceso directo» → «Instalar».
@@ -66,12 +68,9 @@ Sin cobertura se abre con el último registro de electrolineras guardado. Los pr
 
 ### Cómo se publica
 
-`.github/workflows/publicar.yml` publica la carpeta `app` en GitHub Pages cada vez que cambia algo. También renueva las electrolineras todos los días de madrugada, sin depender de este ordenador. Si el Ministerio falla, se publica con el registro anterior y se reintenta unas horas después.
+`.github/workflows/publicar.yml` publica la carpeta `app` en GitHub Pages cada vez que cambia algo en el repositorio. Los precios de los carburantes no dependen de esto: cada móvil los pide directamente al Ministerio.
 
-1. Crear un repositorio público en GitHub.
-2. En Settings → Pages → Source, elegir «GitHub Actions».
-3. Subir el contenido de esta carpeta, con `publicar.yml` en `.github/workflows/`.
-4. En la pestaña Actions, lanzar «Publicar la app» a mano una vez y comprobar que descarga el registro.
+**Limitación conocida:** el flujo intenta renovar las electrolineras cada madrugada, pero el 30/12/2026 el servidor del Ministerio no aceptaba conexiones desde GitHub (tiempo de espera agotado en tres intentos). Mientras siga así, la web publicada muestra el último registro subido a mano, con su fecha a la vista. Para renovarlo hay que subir `app/datos/electrolineras.json` desde este ordenador, donde el servidor local sí lo descarga a diario. Ojo: GitHub marca ese paso en verde aunque falle; el error está en el registro de «Actualizar electrolineras».
 
 La clave de REVE, cuando llegue, va en Settings → Secrets and variables → Actions, nunca en un archivo. GitHub detiene las tareas programadas de los repositorios públicos tras 60 días sin actividad; si eso ocurre, se reactivan desde la pestaña Actions.
 
