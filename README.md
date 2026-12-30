@@ -1,6 +1,6 @@
 # Gasolineras cerca
 
-Mapa con las gasolineras y electrolineras de tu zona (España), los precios oficiales de los carburantes, un ranking de lo que se ve en pantalla y una previsión para mañana.
+Mapa con las gasolineras y electrolineras de tu zona (España), los precios de los carburantes y de la recarga eléctrica, dónde parar a tomar un café, un ranking de lo que se ve en pantalla y una previsión para mañana.
 
 ## Abrirla
 
@@ -14,8 +14,8 @@ Con el botón **Buscar por** se elige el carburante o el tipo de cargador.
 |---|---|
 | Precios de carburantes | Cada media hora mientras la app está abierta, y siempre al abrirla |
 | Histórico y previsión | Al cambiar el día |
-| Electrolineras | Una vez al día: el servidor local lo descarga al arrancar si el archivo no es de hoy, y también si se queda abierto de un día para otro. Tarda uno o dos minutos y mientras tanto se ve el anterior |
-| Aire y aseos | Una vez al día por provincia |
+| Electrolineras y sus precios | Una vez al día: el servidor local los descarga al arrancar si el archivo no es de hoy, y también si se queda abierto de un día para otro. Tarda unos diez minutos y mientras tanto se ve lo anterior. El precio que cambia con la hora se recalcula solo |
+| Cafeterías, aire y aseos | Una vez al día por provincia |
 
 Una ficha abierta se actualiza sola cuando llegan datos nuevos. En la barra inferior se ve de cuándo son. Si una descarga falla o llega incompleta se conserva lo anterior y se vuelve a intentar.
 
@@ -34,8 +34,9 @@ Una ficha abierta se actualiza sola cuando llegan datos nuevos. En la barra infe
 | `app/datos.js` | Descarga y caché de todos los datos |
 | `app/modelo.js` | Previsión de mañana |
 | `app/util.js` | Formatos, horarios y ajustes guardados |
-| `app/datos/electrolineras.json` | Registro de cargadores resumido; se genera solo |
-| `actualizar-electrolineras.ps1` | Descarga y resume el registro de cargadores |
+| `app/datos/electrolineras.json` | Cargadores y tarifas resumidos; se genera solo |
+| `actualizar-electrolineras.ps1` | Descarga y resume los cargadores y sus precios |
+| `guardar-clave.ps1` | Pide la clave de REVE y la guarda cifrada en este ordenador |
 | `servidor.ps1` | Servidor local, solo accesible desde este equipo |
 
 El ranking ordena todas las estaciones que caben en el mapa y venden lo elegido, también las que queden detrás de la ficha abierta. Si dos tienen el mismo precio, va antes la más cercana a ti y comparten color si empatan en ser la más barata o la más cara. Las que no caben sin taparse se dibujan como puntos; al acercar el mapa aparecen completas.
@@ -45,15 +46,21 @@ Para cambiar cuándo pasa de precios a números, edita `ZOOM_PRECIOS` en `app/ap
 ## De dónde salen los datos
 
 - **Precios e histórico de carburantes:** servicio público del Ministerio (`energia.serviciosmin.gob.es`).
-- **Electrolineras:** registro oficial RIPREE del Ministerio, licencia CC BY 4.0. El 29/12/2026 tenía 12.246 instalaciones y 43.824 conectores. Las altas del mismo operador en el mismo punto se muestran juntas (11.281 sitios). Trae conectores, potencia, horario, operador y formas de pago; no dice si un cargador está libre.
-- **Aire y aseos:** OpenStreetMap, porque el Ministerio no los publica. Se cruzan por cercanía y marca. La cobertura es baja: el 29/12/2026, en la provincia de Madrid (891 gasolineras) había dato de aire en el 17 % y de aseos en el 2 %; en provincias menos pobladas suele haber menos. Si falta el dato, la app dice "Sin datos"; nunca supone que no hay. Cada persona puede corregirlo en la ficha y se guarda en su navegador.
+- **Electrolineras y precios de recarga:** API de REVE, de Red Eléctrica. El 30/12/2026 tenía 14.750 ubicaciones y 50.105 conectores, 44.023 (88 %) con precio. Las altas del mismo operador en el mismo punto se muestran juntas. Su aviso legal permite publicar los datos con fines informativos y no comerciales, citando la fuente y la fecha: por eso la app los cita y no debe usarse para ganar dinero sin su permiso.
+- **Café y descanso, aire y aseos:** OpenStreetMap, porque el Ministerio no los publica. Se cruzan por cercanía y marca. «Café» quiere decir que hay una cafetería, bar o restaurante a menos de 100 metros o dentro de la misma área de servicio; la ficha dice cuál y a qué distancia. La cobertura es parcial: el 30/12/2026 había algún sitio donde parar en el 28 % de las gasolineras de Badajoz, el 40 % de las de Zaragoza y el 51 % de las de Burgos. De aire y aseos hay menos datos (en Madrid, el 17 % y el 2 %). Si falta el dato, la app dice "Sin datos"; nunca supone que no hay. Cada persona puede corregirlo en la ficha y se guarda en su navegador.
 - **Mapa:** OpenFreeMap y OpenStreetMap.
 
 ## Precios de las electrolineras
 
-El registro RIPREE no incluye precios. Los publica el mapa REVE de Red Eléctrica a través de una API (`/connectors/tariffs`, documentada en <https://www.mapareve.es/docs/api/external/v1>) que exige una clave personal. Se solicita en <https://www.mapareve.es/api-contacto> con un correo y un motivo.
+Salen de la API de REVE (<https://www.mapareve.es/docs/api/external/v1>), que exige una clave personal. En este ordenador se guarda con `guardar-clave.ps1`: queda cifrada en la carpeta de usuario (`.gasolineras-cerca`), fuera de la app, y solo la puede leer esta cuenta de Windows. En GitHub va como secreto del repositorio, `REVE_API_KEY`. Nunca debe estar en un archivo del proyecto.
 
-Mientras no haya clave, la app muestra las electrolineras en un tono neutro, sin puesto ni color de precio, y lo dice en la ficha. El ranking ya admite precios eléctricos: basta con que cada conector de `electrolineras.json` lleve un quinto valor con el precio en milésimas de euro por kWh. Falta escribir la consulta a REVE en `actualizar-electrolineras.ps1`, que habrá que ajustar con respuestas reales: los precios llegan sin IVA, con tramos por horas o potencia, y cada consulta está limitada a 5 veces por hora. La clave debe quedar fuera de la carpeta `app`, que es lo que se sirve al navegador.
+- **IVA incluido.** REVE da los precios sin IVA. Si el operador no indica cuál aplica se suma el 21 %, igual que el mapa oficial, y la ficha lo avisa.
+- **Precio de ahora.** Muchas tarifas cambian con la hora, el día o la potencia. El ranking usa el precio de este momento y la ficha muestra las franjas de hoy.
+- **Cargos aparte.** Lo que se cobra por iniciar la carga, por tiempo o por dejar el coche enchufado sale en la ficha, pero no cuenta para el puesto.
+- **Fuera del ranking:** los cargadores sin precio, los que declaran 0 € (puede ser gratis o estar sin rellenar) y los de más de 1,5 € por kWh, que son errores.
+- **Sin tendencia:** REVE no publica el histórico.
+
+Cada página de REVE se puede pedir 5 veces por hora y una descarga completa son unas 615 páginas.
 
 ## En el móvil
 
@@ -64,15 +71,15 @@ Es una web instalable: se abre su dirección en el móvil y se añade a la panta
 - **Android (Chrome):** botón «Instalar» que muestra la app, o menú ⋮ → «Instalar y crear acceso directo» → «Instalar».
 - **iPhone (Safari):** Compartir → «Añadir a pantalla de inicio» → «Abrir como app web» → «Añadir».
 
-Sin cobertura se abre con el último registro de electrolineras guardado. Los precios de los carburantes necesitan conexión.
+Sin cobertura se abre con el último registro de electrolineras guardado. Los precios de los carburantes necesitan conexión; los de recarga serán los de la última vez.
 
 ### Cómo se publica
 
 `.github/workflows/publicar.yml` publica la carpeta `app` en GitHub Pages cada vez que cambia algo en el repositorio. Los precios de los carburantes no dependen de esto: cada móvil los pide directamente al Ministerio.
 
-**Limitación conocida:** el flujo intenta renovar las electrolineras cada madrugada, pero el 30/12/2026 el servidor del Ministerio no aceptaba conexiones desde GitHub (tiempo de espera agotado en tres intentos). Mientras siga así, la web publicada muestra el último registro subido a mano, con su fecha a la vista. Para renovarlo hay que subir `app/datos/electrolineras.json` desde este ordenador, donde el servidor local sí lo descarga a diario. Ojo: GitHub marca ese paso en verde aunque falle; el error está en el registro de «Actualizar electrolineras».
+Cada madrugada descarga de REVE las electrolineras y sus precios, si el repositorio tiene el secreto `REVE_API_KEY` (Settings → Secrets and variables → Actions). Sin él se publica con los datos que haya en el repositorio. Si la descarga falla, la app se publica con los datos anteriores y la ejecución acaba en rojo para que GitHub avise.
 
-La clave de REVE, cuando llegue, va en Settings → Secrets and variables → Actions, nunca en un archivo. GitHub detiene las tareas programadas de los repositorios públicos tras 60 días sin actividad; si eso ocurre, se reactivan desde la pestaña Actions.
+GitHub detiene las tareas programadas de los repositorios públicos tras 60 días sin actividad; si eso ocurre, se reactivan desde la pestaña Actions.
 
 ## La previsión
 

@@ -13,19 +13,19 @@ $types = @{
   '.webmanifest' = 'application/manifest+json; charset=utf-8'
 }
 
-# El registro de electrolineras se renueva una vez al dia, en otro proceso para
-# no detener la app mientras se descarga (algo mas de un minuto).
+# Los datos de electrolineras se renuevan una vez al dia, en otro proceso para
+# no detener la app mientras se descarga (unos minutos).
 $electro = Join-Path $root 'datos\electrolineras.json'
 $tarea = $null
 $ultimoIntento = [DateTime]::MinValue
 function Update-Electrolineras {
   if ($script:tarea -and -not $script:tarea.HasExited) { return }
-  if (([DateTime]::Now - $script:ultimoIntento).TotalMinutes -lt 15) { return }
+  if (([DateTime]::Now - $script:ultimoIntento).TotalMinutes -lt 60) { return }
   $f = Get-Item -LiteralPath $electro -ErrorAction SilentlyContinue
   if ($f -and $f.LastWriteTime.Date -eq [DateTime]::Today) { return }
   $script:ultimoIntento = [DateTime]::Now
   $guion = Join-Path $PSScriptRoot 'actualizar-electrolineras.ps1'
-  Write-Host 'Actualizando el registro de electrolineras...'
+  Write-Host 'Actualizando las electrolineras y sus precios...'
   $script:tarea = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$guion`" -Destino `"$electro`""
 }
 
