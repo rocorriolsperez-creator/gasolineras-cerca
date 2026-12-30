@@ -1,0 +1,69 @@
+# Publica la carpeta "app" en GitHub Pages y renueva cada dia las electrolineras.
+name: Publicar la app
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Hora UTC. El segundo intento solo descarga si el primero ha fallado.
+    - cron: '17 3 * * *'
+    - cron: '47 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    # El guion usa Windows PowerShell 5.1, igual que en el ordenador.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      # Si el Ministerio falla se publica igualmente con el registro anterior.
+      - name: Actualizar electrolineras
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $texto = [IO.File]::ReadAllText("$PWD\app\datos\electrolineras.json")
+          $dia = [regex]::Match($texto, '"fecha":"(\d{4}-\d\d-\d\d)').Groups[1].Value
+          if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -and $dia -eq [DateTime]::UtcNow.ToString('yyyy-MM-dd')) {
+            Write-Host "El registro ya es el de hoy ($dia)"
+            exit 0
+          }
+          .\actualizar-electrolineras.ps1
+          exit $LASTEXITCODE
+
+      - name: Guardar el registro nuevo
+        continue-on-error: true
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/datos/electrolineras.json
+          if git diff --cached --quiet; then echo 'Sin cambios'; else
+            git commit -m 'Electrolineras del dia'
+            git push
+          fi
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: app
+
+  publicar:
+    needs: preparar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.pagina.outputs.page_url }}
+    steps:
+      - id: pagina
+        uses: actions/deploy-pages@v4
