@@ -1,4 +1,4 @@
-// Fuentes de datos: precios y electrolineras del Ministerio, servicios de OpenStreetMap.
+// Fuentes de datos: precios del Ministerio, electrolineras de REVE y servicios de OpenStreetMap.
 (function (root) {
   'use strict';
 
@@ -109,7 +109,8 @@
     const claves = (await almacen('readonly', (s) => s.getAllKeys())) || [];
     for (const c of claves) {
       const fecha = /\d{4}-\d\d-\d\d$/.exec(c);
-      if (fecha && fecha[0] < limite) almacen('readwrite', (s) => s.delete(c));
+      // Los servicios guardados como "osm:" son de antes de incluir las cafeterias.
+      if ((fecha && fecha[0] < limite) || c.startsWith('osm:')) almacen('readwrite', (s) => s.delete(c));
     }
   }
   limpiarAntiguos();
@@ -182,7 +183,7 @@
       localidad: toponimo(e.Localidad), municipio: toponimo(e.Municipio),
       cp: e['C.P.'], horario: (e.Horario || '').trim(),
       idMun: e.IDMunicipio, prov: e.IDProvincia,
-      aire: null, aseos: null,
+      aire: null, aseos: null, descanso: null, parada: null,
     };
   }
 
@@ -204,7 +205,7 @@
     const antes = new Map(((provincias.get(id) || {}).estaciones || []).map((e) => [e.id, e]));
     for (const e of datos.estaciones) {
       const a = antes.get(e.id);
-      if (a) { e.aire = a.aire; e.aseos = a.aseos; }
+      if (a) for (const k of ['aire', 'aseos', 'descanso', 'parada']) e[k] = a[k];
     }
     provincias.set(id, datos);
     return datos;
@@ -218,12 +219,34 @@
     });
   }
 
-  // ---------- Electrolineras (registro RIPREE del Ministerio) ----------
+  // ---------- Electrolineras (REVE, Red Electrica) ----------
 
-  // El servidor local descarga el registro una vez al dia y lo deja en este
-  // archivo. Cada conector es [tipo, continua, kW, cuantos, precio]; el precio,
-  // en milesimas de euro por kWh, falta mientras no haya una fuente que lo de.
+  // actualizar-electrolineras.ps1 descarga los datos una vez al dia y los deja en
+  // este archivo. Cada conector es [tipo, continua, kW, cuantos, 0, tarifa] y cada
+  // tarifa [franjas, inicio, tiempo, aparcar, lleno, sinIva], en milesimas de euro
+  // con IVA. Una franja es [dias (bit 0 = lunes), desde, hasta, precio por kWh].
   const electrolineras = { estaciones: [], fecha: null, consultada: 0 };
+
+  const enFranja = ([dias, a, b], dia, min) => Boolean((dias >> dia) & 1) && min >= a && min < b;
+
+  // Muchos cobran distinto segun la hora: se usa el precio de este momento y se
+  // recalcula cuando cambia el minuto. Las tarifas a 0 no compiten por el puesto
+  // de mas barata: unas son gratis de verdad y otras estan sin rellenar.
+  let minutoPuesto = '';
+  function ponerPrecios() {
+    const f = new Date(), dia = (f.getDay() + 6) % 7, min = f.getHours() * 60 + f.getMinutes();
+    if (minutoPuesto === dia + ':' + min) return;
+    minutoPuesto = dia + ':' + min;
+    for (const e of electrolineras.estaciones) {
+      e.p = {};
+      for (const c of e.conectores) {
+        const franja = c.tarifa && c.tarifa[0].find((x) => enFranja(x, dia, min));
+        c.pr = franja ? franja[3] : 0;
+        if (!c.pr) continue;
+        for (const id of ['ev', 'ev-' + c.tipo]) e.p[id] = Math.min(e.p[id] || Infinity, c.pr);
+      }
+    }
+  }
 
   const EMPRESA = /[\s,]+(s\.?\s?l\.?\s?u?\.?|s\.?\s?a\.?\s?u?\.?|s\.?\s?l\.?\s?n\.?\s?e\.?|s\.?\s?coop\.?.*|sociedad (limitada|an[oó]nima).*|gmbh.*|sucursal en espa[ñn]a.*|unipersonal)$/i;
   // Marca que se ve en el cargador cuando la razon social la contiene o es otra.
@@ -247,6 +270,7 @@
     electrolineras.consultada = Date.now();
     if (j.fecha === electrolineras.fecha) return false;
     const operadores = j.operadores.map(empresa);
+    const tarifas = j.tarifas || [];   // el movil puede tener guardado un archivo de antes de haber precios
     // Un mismo aparcamiento puede tener varias altas del mismo operador en el
     // mismo punto: se juntan para no apilar marcadores.
     const sitios = new Map();
@@ -260,23 +284,21 @@
     }
     electrolineras.estaciones = [...sitios.values()].map((x) => {
       const juntos = new Map();
-      for (const [tipo, dc, kw, n, pr] of x[10]) {
-        const k = [tipo, dc, kw, pr].join('|'), c = juntos.get(k);
-        if (c) c.n += n; else juntos.set(k, { tipo, dc: Boolean(dc), kw, n, pr: pr || 0 });
-      }
-      const conectores = [...juntos.values()].sort((a, b) => b.kw - a.kw);
-      const p = {};
-      for (const c of conectores) {
-        if (!c.pr) continue;
-        for (const id of ['ev', 'ev-' + c.tipo]) p[id] = Math.min(p[id] || Infinity, c.pr);
+      for (const [tipo, dc, kw, n, , t] of x[10]) {
+        const k = [tipo, dc, kw, t].join('|'), c = juntos.get(k);
+        if (c) c.n += n; else juntos.set(k, { tipo, dc: Boolean(dc), kw, n, pr: 0, tarifa: tarifas[t] || null });
       }
       return {
-        id: 'ev:' + x[0], ev: true, lat: x[1], lon: x[2], p, conectores,
-        nombre: x[3], marca: operadores[x[4]], direccion: legible(x[5]), localidad: x[6].split('/')[0].replace(/^(.*), (.+)$/, '$2 $1'), cp: x[7],
-        horario: x[8], tomas: x[9], pagos: x[11] ? x[11].split(',') : [], entorno: x[12] ? x[12].toLowerCase().split(', ') : [],
+        id: 'ev:' + x[0], ev: true, lat: x[1], lon: x[2], p: {},
+        conectores: [...juntos.values()].sort((a, b) => b.kw - a.kw),
+        nombre: x[3], marca: operadores[x[4]], direccion: legible(x[5]).replace(/\s+,/g, ',').replace(/[\s,]+$/, ''),
+        localidad: legible(x[6].split('/')[0]).replace(/^(.*), (.+)$/, '$2 $1'), cp: x[7],
+        horario: x[8], tomas: x[9], pagos: x[11] ? x[11].split(',') : [], entorno: x[12] ? x[12].split(',') : [],
         lugar: x[13], registro: x[14],
       };
     });
+    minutoPuesto = '';
+    ponerPrecios();
     electrolineras.fecha = j.fecha;
     return true;
   }
@@ -361,7 +383,7 @@
     return { dias, combustibles: res };
   }
 
-  // ---------- Aire y aseos (OpenStreetMap) ----------
+  // ---------- Aire, aseos y sitios para parar (OpenStreetMap) ----------
 
   function metros(a, b) {
     const r = Math.PI / 180, f = Math.cos(((a.lat + b.lat) / 2) * r);
@@ -379,8 +401,26 @@
     return estadoPago(t[clave + ':fee'] || t['fee:' + clave]);
   }
 
+  // Donde tomar algo. Se buscan junto a la gasolinera o dentro de su area de
+  // servicio; las tiendas, solo pegadas a ella.
+  const COMER = { cafe: 'Cafetería', restaurant: 'Restaurante', fast_food: 'Comida rápida', bar: 'Bar', pub: 'Bar' };
+  const TIENDAS = ['convenience', 'kiosk', 'bakery'];
+  const CERCA_COMER = 100, CERCA_TIENDA = 40;
+
+  // Contorno del area con un margen. Si solo consta como un punto, mas amplio.
+  function cajaDeArea(x) {
+    const b = x.bounds || { minlat: x.lat, maxlat: x.lat, minlon: x.lon, maxlon: x.lon };
+    const m = (x.bounds ? 30 : 150) / 111320, f = Math.cos(b.minlat * Math.PI / 180);
+    return [b.minlon - m / f, b.minlat - m, b.maxlon + m / f, b.maxlat + m];
+  }
+  function nombreArea(t) {
+    const clase = t.highway === 'rest_area' ? 'Área de descanso' : 'Área de servicio', n = (t.name || '').trim();
+    return !n ? clase : /^[aá]rea/i.test(n) ? n : clase + ' ' + n;
+  }
+  const dentro = (c, p) => p.lon >= c[0] && p.lon <= c[2] && p.lat >= c[1] && p.lat <= c[3];
+
   async function cargarServicios(idProv) {
-    const clave = 'osm:' + idProv;
+    const clave = 'osm2:' + idProv;
     let osm = await leer(clave);
     if (!osm || Date.now() - osm.t > 864e5) {
       try { osm = await pedirServicios(idProv); guardar(clave, osm); } catch (e) { if (!osm) throw e; }
@@ -391,7 +431,10 @@
   async function pedirServicios(idProv) {
     const [o, s, e, n] = PROVINCIAS[idProv];
     const caja = [s - 0.01, o - 0.01, n + 0.01, e + 0.01].map((x) => x.toFixed(3)).join(',');
-    const q = `[out:json][timeout:60];nwr[amenity=fuel](${caja})->.f;(.f;nwr[amenity~"^(compressed_air|toilets)$"](around.f:80););out center tags;`;
+    const comer = `nwr[amenity~"^(${Object.keys(COMER).join('|')})$"]`;
+    const q = `[out:json][timeout:60];nwr[amenity=fuel](${caja})->.f;nwr[highway~"^(services|rest_area)$"](around.f:300)->.a;`
+      + `(.f;nwr[amenity~"^(compressed_air|toilets)$"](around.f:80);${comer}(around.f:120);${comer}(around.a:60);`
+      + `nwr[shop~"^(${TIENDAS.join('|')})$"](around.f:50););out center tags;.a out tags bb;`;
     const r = await fetch(OVERPASS, {
       method: 'POST', body: new URLSearchParams({ data: q }), signal: AbortSignal.timeout(65000),
     });
@@ -401,12 +444,17 @@
       t: Date.now(),
       puntos: j.elements.map((x) => {
         const t = x.tags || {}, c = x.center || x;
+        if (t.highway && t.amenity !== 'fuel') return { tipo: 'area', nombre: nombreArea(t), caja: cajaDeArea(x) };
         const base = { tipo: t.amenity, lat: c.lat, lon: c.lon };
         if (t.amenity === 'fuel') {
           base.marca = (t.brand || t.name || '').toLowerCase();
           base.aire = servicioDeEtiquetas(t, 'compressed_air');
           base.aseos = servicioDeEtiquetas(t, 'toilets');
-        } else base.estado = estadoPago(t.fee);
+          base.comer = Object.keys(COMER).find((k) => t[k] && t[k] !== 'no') || '';
+          base.tienda = Boolean(t.shop) && !['no', 'gas'].includes(t.shop);
+        } else if (COMER[t.amenity]) Object.assign(base, { tipo: 'comer', clase: COMER[t.amenity], nombre: t.name || '' });
+        else if (t.amenity) base.estado = estadoPago(t.fee);
+        else Object.assign(base, { tipo: 'tienda', nombre: t.name || '' });
         return base;
       }),
     };
@@ -434,8 +482,9 @@
       e.aire = mejor(e.aire, p.aire);
       e.aseos = mejor(e.aseos, p.aseos);
     }
+    buscarParadas(estaciones, puntos, usadasE);
     for (const p of puntos) {
-      if (p.tipo === 'fuel') continue;
+      if (p.tipo !== 'toilets' && p.tipo !== 'compressed_air') continue;
       let cerca = null, dmin = 70;
       for (const e of estaciones) {
         if (Math.abs(p.lat - e.lat) > 0.002) continue;
@@ -448,9 +497,35 @@
     }
   }
 
+  // Donde se puede parar en cada gasolinera: "cafe" si hay donde tomar algo,
+  // "area" si solo consta el area de servicio y "tienda" si no hay mas que una
+  // tienda. Un mismo bar puede servir a varias. Que no conste nada no quiere
+  // decir que no lo haya: se queda sin datos.
+  function buscarParadas(estaciones, puntos, parejas) {
+    const de = (tipo) => puntos.filter((p) => p.tipo === tipo);
+    const areas = de('area'), comer = de('comer'), tiendas = de('tienda');
+    for (const e of estaciones) {
+      const osm = parejas.get(e), aqui = osm ? [e, osm] : [e];
+      const area = areas.find((a) => aqui.some((p) => dentro(a.caja, p)));
+      const masCercano = (lista, limite) => {
+        let mejorD = Infinity, r = null;
+        for (const s of lista) {
+          if (Math.abs(s.lat - e.lat) > 0.008) continue;
+          const d = Math.min(...aqui.map((p) => metros(p, s)));
+          if (d < mejorD && (d <= limite || (area && dentro(area.caja, s)))) { mejorD = d; r = { nombre: s.nombre, clase: s.clase, d }; }
+        }
+        return r;
+      };
+      const sitio = masCercano(comer, CERCA_COMER) || (osm && osm.comer ? { nombre: '', clase: COMER[osm.comer], d: 0 } : null);
+      const tienda = !sitio && !area && ((osm && osm.tienda) || masCercano(tiendas, CERCA_TIENDA));
+      e.descanso = sitio ? 'cafe' : area ? 'area' : tienda ? 'tienda' : null;
+      e.parada = sitio || area ? { sitio, area: area ? area.nombre : null } : null;
+    }
+  }
+
   root.Datos = {
     CARBURANTES, CARGADORES, TOMAS, opcion, PROVINCIAS, provincias, provinciasEn, cargarProvincia, cargarServicios,
-    electrolineras, cargarElectrolineras, esDeHoy, estaciones, ofrece, tomasDe, potencia,
+    electrolineras, cargarElectrolineras, ponerPrecios, enFranja, esDeHoy, estaciones, ofrece, tomasDe, potencia,
     analizar, historico, metros, sumarDias, diaSemana, isoMadrid,
   };
 })(window);

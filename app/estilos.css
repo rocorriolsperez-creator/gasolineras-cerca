@@ -48,7 +48,7 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 #menu-buscar button[aria-selected=true]:focus-visible { outline-color: #fff; box-shadow: 0 0 0 2px var(--azul); }
 
 /* Sello europeo: circulo gasolina, cuadrado diesel, rombo gas, hexagono electrico. */
-.sello { flex: none; width: 26px; height: 26px; display: grid; place-items: center; font: 700 10.500px/1 var(--cifra); background: #fff; color: var(--tinta); border: 1.500px solid var(--tinta); }
+.sello { flex: none; width: 26px; height: 26px; display: grid; place-items: center; font: 700 10.5px/1 var(--cifra); background: #fff; color: var(--tinta); border: 1.500px solid var(--tinta); }
 .sello.circulo { border-radius: 50%; }
 .sello.cuadrado { border-radius: 3px; }
 .sello.rombo { width: 23px; height: 23px; margin: 0 2px; border-radius: 2px; transform: rotate(45deg); font-size: 9px; }
@@ -112,12 +112,18 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 .tarjeta .marca { align-items: center; gap: 5px; height: 25px; padding: 0 7px 0 4px; margin-bottom: 2px; border-radius: 7px 7px 0 0; background: var(--tinta); color: #fff; }
 .tarjeta .marca b { flex: none; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px; display: grid; place-items: center; background: var(--c); color: var(--t); font-size: 12px; line-height: 1; }
 .tarjeta .marca span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tarjeta .fila { justify-content: space-between; padding: 0 8px; color: var(--suave); }
+.tarjeta .fila { justify-content: space-between; padding: 0 7px; color: var(--suave); }
+.tarjeta .fila { gap: 3px; }
+.tarjeta .fila span:first-child { overflow: hidden; white-space: nowrap; }
+.tarjeta .fila small { margin-left: 2px; font-size: 10.5px; font-weight: 500; }
 .tarjeta .fila span:last-child { font-size: 15px; color: var(--tinta); font-variant-numeric: tabular-nums; }
 .tarjeta .fila.activa { background: #e3ecf7; color: var(--tinta); }
 .tarjeta .fila.activa span:last-child { font-weight: 700; }
 .tarjeta .extras { gap: 3px; padding: 3px 6px 0; }
 .tarjeta .extras span { font-size: 11px; line-height: 15px; padding: 0 5px; border-radius: 3px; background: #e6eaee; }
+.taza { flex: none; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
+.tarjeta .extras .cafe { display: grid; place-items: center; padding: 0 4px; background: #efe3d3; color: #5b3a12; }
+.tarjeta .extras .taza { width: 12px; height: 12px; }
 .tarjeta .extras .gratis { background: #d5efdd; color: #0d5b2b; }
 .tarjeta .extras .mas { margin-left: auto; background: none; padding: 0 2px; color: var(--suave); }
 .tarjeta::after { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--c); border: 2px solid #fff; box-shadow: 0 1px 3px rgb(18 32 47 / .5); }
@@ -143,6 +149,8 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 #ficha .cuerpo { padding: 14px 20px calc(env(safe-area-inset-bottom) + 24px); }
 #ficha .datos { list-style: none; display: grid; gap: 4px; font-size: 15px; }
 #ficha .puesto { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; margin-right: 6px; border-radius: 13px; background: var(--c); color: var(--t); font: 700 14px/1 var(--cifra); }
+#ficha .parada { display: flex; gap: 7px; }
+#ficha .parada .taza { width: 18px; height: 18px; margin-top: 2px; color: #7a4d16; }
 #ficha .abierta { color: #0d5b2b; } #ficha .cerrada { color: var(--rojo); }
 .ir { display: grid; place-items: center; min-height: 46px; margin: 14px 0 6px; border-radius: 8px; background: var(--azul); color: #fff; font-weight: 600; text-decoration: none; }
 .ir:hover { background: #093f86; }
@@ -173,6 +181,8 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 .cargador tbody th { width: 46%; }
 #ficha .sinprecio { margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: var(--velo); }
 .sinprecio p { margin-top: 4px; font-size: 15px; } .sinprecio a { color: var(--azul); font-weight: 500; }
+#ficha .franjas { gap: 0; margin-top: 6px; } .franjas li { display: flex; justify-content: space-between; padding: 6px 10px; border-top: 1px solid var(--linea); font-variant-numeric: tabular-nums; }
+.franjas li.ahora { background: #edf3fa; font-weight: 600; }
 .detalles dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 10px 0 0; font-size: 15px; }
 .detalles dt { color: var(--suave); } .detalles dd { margin: 0; overflow-wrap: anywhere; }
 .hueso { height: 12px; width: 40px; margin-left: auto; border-radius: 3px; background: var(--linea); animation: respira 1.200s ease-in-out infinite alternate; }

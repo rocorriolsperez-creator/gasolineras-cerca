@@ -1,12 +1,12 @@
 // Panel de la ficha y contenido de las gasolineras: precios, analisis, grafico y servicios.
 (function (root) {
   'use strict';
-  const { el, svg, precio, centimos, signo, importe, distancia, porciento, fechaCorta, nombreDia, sello, abierta, ajustes, servicio } = Util;
+  const { el, svg, precio, centimos, signo, importe, distancia, porciento, fechaCorta, nombreDia, sello, taza, abierta, ajustes, servicio } = Util;
   const panel = document.getElementById('ficha');
   const LITROS = 50;
 
   let est = null, ctx = null, comb = null, datos = null, turno = 0;
-  let zPuesto, zTabla, zAnalisis, zGrafico, zServicios, zPie, zCargador;
+  let zPuesto, zParada, zTabla, zAnalisis, zGrafico, zServicios, zPie, zCargador;
   const info = (id) => Datos.CARBURANTES.find((c) => c.id === id);
   const poner = (zona, ...hijos) => zona.replaceChildren(...hijos.filter(Boolean));
 
@@ -215,7 +215,26 @@
   const OPCIONES = {
     aire: [['', 'Sin datos'], ['gratis', 'Sí, gratis'], ['pago', 'Sí, de pago'], ['si', 'Sí, no consta si es gratis'], ['no', 'No tiene']],
     aseos: [['', 'Sin datos'], ['si', 'Sí'], ['gratis', 'Sí, gratis'], ['pago', 'Sí, de pago'], ['no', 'No tiene']],
+    descanso: [['', 'Sin datos'], ['cafe', 'Sí, café o comida'], ['area', 'Sí, área de servicio'], ['tienda', 'Solo una tienda'], ['no', 'No hay nada']],
   };
+
+  // "Restaurante El Cruce, a 40 m". El tipo sobra si ya va en el nombre.
+  function textoSitio(s) {
+    const nombre = !s.nombre || /^[aá]rea/i.test(s.nombre) ? s.clase : /^(bar|caf|rest|mes[oó]n|taberna|cervecer|asador|burger|pizz|hotel|hostal)/i.test(s.nombre) ? s.nombre
+      : `${s.nombre} (${s.clase.toLowerCase()})`;
+    return nombre + (s.d < 25 ? ', al lado' : `, a ${distancia(s.d)}`);
+  }
+
+  // Resumen para lo alto de la ficha. Si lo ha indicado la persona, manda eso.
+  const PARADA = { cafe: 'Hay donde tomar algo', area: 'Está en un área de servicio', tienda: 'Hay tienda; no consta cafetería', no: 'Sin sitio para parar' };
+  function pintarParada() {
+    const s = servicio(est, 'descanso'), p = !s.tuyo && est.parada;
+    zParada.hidden = !s.valor;
+    if (!s.valor) return;
+    zParada.className = 'parada ' + s.valor;
+    zParada.replaceChildren(...(s.valor === 'cafe' ? [taza()] : []), el('span', {}, !p ? PARADA[s.valor]
+      : [p.area, p.sitio ? textoSitio(p.sitio) : ''].filter(Boolean).join('. ')));
+  }
   function corregir(clave, valor) {
     const todas = ajustes.leer('correcciones', {}), mia = { ...todas[est.id] };
     if (valor) mia[clave] = valor; else delete mia[clave];
@@ -226,15 +245,17 @@
   }
   function pintarServicios() {
     if (!est || est.ev) return;
+    pintarParada();
     zServicios.replaceChildren(el('h3', {}, 'Servicios'),
-      ...[['aire', 'Aire comprimido'], ['aseos', 'Aseos']].map(([clave, nombre]) => {
+      ...[['descanso', 'Café y descanso'], ['aire', 'Aire comprimido'], ['aseos', 'Aseos']].map(([clave, nombre]) => {
         const s = servicio(est, clave), id = 'servicio-' + clave;
         return el('div', { class: 'servicio ' + (s.valor || 'nada') },
           el('label', { for: id }, nombre, el('small', {}, s.tuyo ? 'Indicado por ti' : s.valor ? 'Según OpenStreetMap' : 'Nadie lo ha registrado todavía')),
           el('select', { id, onchange: (e) => corregir(clave, e.target.value) },
             OPCIONES[clave].map(([v, t]) => el('option', { value: v, selected: v === (s.valor || '') }, t))));
       }),
-      el('p', { class: 'nota' }, 'El Ministerio no publica estos servicios. Si los conoces, elígelos aquí y se guardarán en este dispositivo.'));
+      el('p', { class: 'nota' }, 'El Ministerio no publica estos servicios. Si los conoces, elígelos aquí y se guardarán en este dispositivo. '
+        + 'El café o la comida pueden estar en un local cercano, no en la propia gasolinera; mira en el mapa si queda al otro lado de la carretera.'));
   }
 
   // ---------- Montaje ----------
@@ -273,6 +294,7 @@
       : e.horario.replace(/^L-D: 24H$/i, `Abiert${genero} 24 horas`).replace(/24H/gi, '24 h');
     zPuesto = el('li');
     pintarPuesto(ctx.puesto);
+    zParada = el('li', { hidden: true });
     zPie = el('p', { class: 'nota' });
     if (e.ev) zCargador = el('div', {});
     else {
@@ -294,7 +316,7 @@
           ctx.distancia !== null ? el('li', {}, `a ${distancia(ctx.distancia)} en línea recta`) : null,
           el('li', { class: a === false ? 'cerrada' : a ? 'abierta' : '' },
             a === null || /^Abiert/.test(horario) ? horario : `${a ? 'Abiert' : 'Cerrad'}${genero} ahora (${horario})`),
-          e.ev ? el('li', {}, e.tomas === 1 ? '1 punto de recarga' : e.tomas + ' puntos de recarga') : null),
+          e.ev ? el('li', {}, e.tomas === 1 ? '1 punto de recarga' : e.tomas + ' puntos de recarga') : zParada),
         el('a', { class: 'ir', target: '_blank', rel: 'noopener noreferrer', href: `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}` }, 'Cómo llegar'),
         ...(e.ev ? [zCargador] : [zTabla, zAnalisis, zGrafico, zServicios, zPie])));
     panel.hidden = false;

@@ -42,6 +42,9 @@
 
   const sello = (c) => el('span', { class: 'sello ' + c.forma, 'aria-hidden': 'true' }, el('b', {}, c.sello));
 
+  const taza = () => svg('svg', { class: 'taza', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    svg('path', { d: 'M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.500a2.500 2.500 0 0 1 0 5H17M8 2.500v2.500M12.500 2.500v2.500' }));
+
   // Lee horarios como "L-V: 06:00-22:00; S: 07:00-14:00 y 16:00-20:00".
   // Devuelve true, false o null si no se entiende el formato.
   function abierta(horario, ahora) {
@@ -69,7 +72,7 @@
     guardar(k, v) { try { localStorage.setItem('gasolineras.' + k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } },
   };
 
-  // Aire o aseos: manda lo que haya indicado el usuario sobre OpenStreetMap.
+  // Aire, aseos o descanso: manda lo que haya indicado el usuario sobre OpenStreetMap.
   function servicio(est, clave) {
     const c = ajustes.leer('correcciones', {})[est.id];
     if (c && c[clave]) return { valor: c[clave], tuyo: true };
@@ -78,6 +81,6 @@
 
   root.Util = {
     el, svg, precio, centimos, signo, importe, distancia, kw, porciento,
-    fechaCorta, nombreDia, sello, abierta, ajustes, servicio,
+    fechaCorta, nombreDia, sello, taza, abierta, ajustes, servicio,
   };
 })(window);

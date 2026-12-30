@@ -1,11 +1,11 @@
 // Mapa, ubicacion, marcadores y ranking.
 (function () {
   'use strict';
-  const { el, svg, precio, distancia, kw, fechaCorta, ajustes, servicio } = Util;
+  const { el, svg, precio, distancia, kw, fechaCorta, taza, ajustes, servicio } = Util;
   const $ = (id) => document.getElementById(id);
 
   const ZOOM_PRECIOS = 12.8;      // a partir de aqui se ven las tarjetas con precios
-  const ZOOM_SERVICIOS = 10;      // y a partir de aqui se consultan aire y aseos
+  const ZOOM_SERVICIOS = 10;      // y a partir de aqui se consultan aire, aseos y cafeterias
   const MAX_PROVINCIAS = 8;       // mas alla se pregunta antes de descargar
   const MAX_MARCADORES = 140;     // el resto se pinta como puntos de color
   const REFRESCO = 30 * 60e3;     // el Ministerio actualiza cada media hora
@@ -39,7 +39,7 @@
   mapa.keyboard.disableRotation();
   mapa.addControl(new maplibregl.AttributionControl({
     compact: true,
-    customAttribution: 'Precios: Ministerio (Geoportal de hidrocarburos). Electrolineras: RIPREE, Ministerio, CC BY 4.0',
+    customAttribution: 'Precios: Ministerio (Geoportal de hidrocarburos). Electrolineras: REVE (Red Eléctrica)',
   }), 'bottom-left');
 
   // Los creditos se muestran al abrir y luego se pliegan en el boton (i).
@@ -304,7 +304,7 @@
     }
   }
 
-  // El registro de electrolineras viene entero en un archivo que se renueva cada
+  // Los datos de electrolineras vienen enteros en un archivo que se renueva cada
   // dia. Si aun no es el de hoy se vuelve a mirar: enseguida en este ordenador,
   // donde el servidor local lo esta bajando, y con mas calma en la web publicada.
   const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -325,7 +325,7 @@
     if (nuevo) refrescarSeleccion();
     if (!electrico()) return;
     if (E.fecha) quitarAviso('cargadores');
-    else avisar('cargadores', !navigator.onLine ? SIN_RED : LOCAL ? 'El registro de electrolineras todavía no está descargado. La primera vez tarda un par de minutos.'
+    else avisar('cargadores', !navigator.onLine ? SIN_RED : LOCAL ? 'El registro de electrolineras todavía no está descargado. La primera vez tarda unos minutos.'
       : 'No se ha podido cargar el registro de electrolineras. Se vuelve a intentar enseguida.');
     if (nuevo) actualizar();
   }
@@ -360,6 +360,7 @@
   // tienen puesto ni color de precio: van en un tono neutro, por cercania.
   function clasificar() {
     const r = zonaVisible(), comb = estado.comb, u = estado.usuario, ev = electrico(), con = [], sin = [];
+    if (ev) Datos.ponerPrecios();
     const [no, se] = [mapa.unproject([r.x0, r.y0]), mapa.unproject([r.x1, r.y1])];
     for (const e of Datos.estaciones(comb)) {
       if (e.lon < no.lng || e.lon > se.lng || e.lat > no.lat || e.lat < se.lat) continue;
@@ -391,12 +392,13 @@
       const tipos = new Map(), buscado = combustible().tipo;
       for (const c of e.conectores) {
         const t = tipos.get(c.tipo) || { kw: 0, pr: 0 };
-        t.kw = Math.max(t.kw, c.kw);
-        if (c.pr) t.pr = Math.min(t.pr || Infinity, c.pr);
+        // Con precio, la potencia que se indica es la del conector que lo cobra.
+        if (c.pr && (!t.pr || c.pr < t.pr || (c.pr === t.pr && c.kw > t.kw))) { t.pr = c.pr; t.kw = c.kw; }
+        else if (!t.pr) t.kw = Math.max(t.kw, c.kw);
         tipos.set(c.tipo, t);
       }
       return [...tipos].sort((a, b) => (b[0] === buscado) - (a[0] === buscado)).slice(0, 3).map(([tipo, t]) => ({
-        activa: tipo === buscado, nombre: Datos.TOMAS[tipo],
+        activa: tipo === buscado, nombre: Datos.TOMAS[tipo], kw: t.pr && t.kw && ['ccs', 't2'].includes(tipo) ? kw(Math.round(t.kw)) : '',
         valor: t.pr ? precio(t.pr) : t.kw ? kw(t.kw) : '–', unidad: t.pr ? ' euros por kWh' : '',
       }));
     }
@@ -409,25 +411,30 @@
   // Pastillas del pie de la tarjeta.
   const TEXTO_AIRE = { gratis: 'Aire gratis', pago: 'Aire de pago', si: 'Aire' };
   function extrasTarjeta(e) {
-    if (e.ev) return [[e.tomas === 1 ? '1 punto' : e.tomas + ' puntos', ''], ...(e.horario === 'L-D: 24H' ? [['24 h', '']] : [])];
+    if (e.ev) return [[e.tomas === 1 ? '1 punto' : e.tomas + ' puntos', ''], ...(e.horario === 'L-D: 24H' ? [['24 h', '']] : []),
+      ...(e.entorno.some((x) => x === 'CAFE' || x === 'RESTAURANT') ? [['', 'cafe', 'café o comida cerca']] : [])];
     const aire = servicio(e, 'aire').valor, aseos = servicio(e, 'aseos').valor;
+    const parada = servicio(e, 'descanso').valor;
     const otros = Object.keys(e.p).length - filasTarjeta(e).length;
-    return [
+    const r = [
+      parada === 'cafe' ? ['', 'cafe', 'café o comida cerca'] : parada === 'area' && ['Área', '', 'área de servicio'],
       TEXTO_AIRE[aire] && [TEXTO_AIRE[aire], aire === 'gratis' ? 'gratis' : ''],
-      aseos && aseos !== 'no' && ['WC', ''],
-      otros > 0 && ['+' + otros, 'mas'],
+      aseos && aseos !== 'no' && ['WC', '', 'aseos'],
     ].filter(Boolean);
+    // Cuantos carburantes mas vende solo se indica si queda sitio.
+    if (otros > 0 && r.length < 3) r.push(['+' + otros, 'mas', otros === 1 ? '1 carburante más' : otros + ' carburantes más']);
+    return r;
   }
 
   function crearTarjeta(x, ancla) {
     const { e } = x, filas = filasTarjeta(e), extras = extrasTarjeta(e);
     return el('button', {
       type: 'button', class: 'tarjeta', 'data-ancla': ancla, style: `--c:${x.color};--t:${x.tinta}`,
-      'aria-label': `${e.marca}, ${filas.map((f) => `${f.nombre} ${f.valor}${f.unidad}`).join(', ')}`,
+      'aria-label': [e.marca, ...filas.map((f) => `${f.nombre}${f.kw ? ' de ' + f.kw : ''} ${f.valor}${f.unidad}`), ...extras.map(([t, , voz]) => voz || t)].join(', '),
     },
     el('span', { class: 'marca' }, x.puesto ? el('b', {}, x.puesto) : null, el('span', {}, e.marca)),
-    filas.map((f) => el('span', { class: 'fila' + (f.activa ? ' activa' : '') }, el('span', {}, f.nombre), el('span', {}, f.valor))),
-    extras.length ? el('span', { class: 'extras' }, extras.map(([t, c]) => el('span', { class: c }, t))) : null);
+    filas.map((f) => el('span', { class: 'fila' + (f.activa ? ' activa' : '') }, el('span', {}, f.nombre, f.kw ? el('small', {}, f.kw) : null), el('span', {}, f.valor))),
+    extras.length ? el('span', { class: 'extras' }, extras.map(([t, c]) => el('span', { class: c }, c === 'cafe' ? taza() : t))) : null);
   }
   const crearNumero = (x) => el('button', {
     type: 'button', class: 'numero' + (x.puesto > 999 ? ' largo' : ''), style: `--c:${x.color};--t:${x.tinta}`,
@@ -504,7 +511,7 @@
       vivos.add(e.id);
       // La firma recoge todo lo que se ve: si cambia algo, se vuelve a crear.
       const firma = [tipo, ancla, x.puesto, x.color, estado.comb, x.v, x.kw]
-        .concat(tipo === 'tarjeta' ? [filasTarjeta(e).map((f) => f.valor), extrasTarjeta(e)] : []).join('|');
+        .concat(tipo === 'tarjeta' ? [filasTarjeta(e).map((f) => f.valor + f.kw), extrasTarjeta(e)] : []).join('|');
       let m = marcadores.get(e.id);
       if (!m || m.firma !== firma) {
         if (m) m.marca.remove();
@@ -531,7 +538,8 @@
     const hoy = Datos.isoMadrid(new Date());
     if (electrico()) {
       const f = Datos.electrolineras.fecha, dia = f && Datos.isoMadrid(new Date(f));
-      return !f ? '' : dia === hoy ? 'Registro de hoy' : `Registro del ${fechaCorta(dia)}`;
+      const que = ranking.con.length ? 'Precios' : 'Registro';
+      return !f ? '' : dia === hoy ? que + ' de hoy' : `${que} del ${fechaCorta(dia)}`;
     }
     const clave = (p) => p.fecha + p.hora.padStart(5, '0');
     const p = [...new Set(ranking.con.map((x) => x.e.prov))].map((id) => Datos.provincias.get(id)).filter(Boolean)
