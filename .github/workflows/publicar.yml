@@ -23,7 +23,7 @@ jobs:
   preparar:
     # El guion usa Windows PowerShell 5.1, igual que en el ordenador.
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     outputs:
       electrolineras: ${{ steps.electrolineras.outcome }}
     steps:
@@ -38,9 +38,9 @@ jobs:
           REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
         run: |
           if (-not $env:REVE_API_KEY) {
-            # Sin clave REVE contesta 403: eso ya indica que se puede llegar desde GitHub.
-            $codigo = curl.exe --silent --output NUL --write-out '%{http_code}' --max-time 40 'https://www.mapareve.es/api/external/v1/cpos?limit=1'
-            Write-Host "::notice::Falta el secreto REVE_API_KEY: se publica con las electrolineras del repositorio. REVE responde $codigo desde GitHub (403 = accesible, 000 = sin conexion)"
+            # Sin clave la API contesta 403 en JSON; si es HTML, contesta su cortafuegos.
+            $codigo = curl.exe --silent --output NUL --write-out '%{http_code} %{content_type}' --max-time 40 'https://www.mapareve.es/api/external/v1/cpos?limit=1'
+            Write-Host "::notice::Falta el secreto REVE_API_KEY: se publica con las electrolineras del repositorio. REVE responde $codigo desde GitHub (403 json = accesible, 403 html = bloqueado, 000 = sin conexion)"
             exit 0
           }
           $texto = [IO.File]::ReadAllText("$PWD\app\datos\electrolineras.json")
