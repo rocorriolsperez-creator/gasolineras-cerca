@@ -47,7 +47,7 @@ Para cambiar cuándo pasa de precios a números, edita `ZOOM_PRECIOS` en `app/ap
 
 - **Precios e histórico de carburantes:** servicio público del Ministerio (`energia.serviciosmin.gob.es`).
 - **Electrolineras y precios de recarga:** API de REVE, de Red Eléctrica. El 30/12/2026 tenía 14.750 ubicaciones y 50.105 conectores, 44.023 (88 %) con precio. Las altas del mismo operador en el mismo punto se muestran juntas. Su aviso legal permite publicar los datos con fines informativos y no comerciales, citando la fuente y la fecha: por eso la app los cita y no debe usarse para ganar dinero sin su permiso.
-- **Café y descanso, aire y aseos:** OpenStreetMap, porque el Ministerio no los publica. Se cruzan por cercanía y marca. «Café» quiere decir que hay una cafetería, bar o restaurante a menos de 100 metros o dentro de la misma área de servicio; la ficha dice cuál y a qué distancia. La cobertura es parcial: el 30/12/2026 había algún sitio donde parar en el 28 % de las gasolineras de Badajoz, el 40 % de las de Zaragoza y el 51 % de las de Burgos. De aire y aseos hay menos datos (en Madrid, el 17 % y el 2 %). Si falta el dato, la app dice "Sin datos"; nunca supone que no hay. Cada persona puede corregirlo en la ficha y se guarda en su navegador.
+- **Café y descanso, aire y aseos:** OpenStreetMap, porque el Ministerio no los publica. Se cruzan por cercanía y marca. «Café» quiere decir que hay una cafetería, bar o restaurante a menos de 100 metros o dentro de la misma área de servicio; la ficha dice cuál y a qué distancia. La cobertura es parcial: el 30/12/2026 constaba cafetería o área de servicio en el 20 % de las gasolineras de Badajoz, el 35 % de las de Zaragoza y el 42 % de las de Burgos; en otro 5-9 % solo consta una tienda. De aire y aseos hay menos datos (en Madrid, el 17 % y el 2 %). Si falta el dato, la app dice "Sin datos"; nunca supone que no hay. Cada persona puede corregirlo en la ficha y se guarda en su navegador.
 - **Mapa:** OpenFreeMap y OpenStreetMap.
 
 ## Precios de las electrolineras
@@ -77,7 +77,7 @@ Sin cobertura se abre con el último registro de electrolineras guardado. Los pr
 
 `.github/workflows/publicar.yml` publica la carpeta `app` en GitHub Pages cada vez que cambia algo en el repositorio. Los precios de los carburantes no dependen de esto: cada móvil los pide directamente al Ministerio.
 
-Cada madrugada descarga de REVE las electrolineras y sus precios, si el repositorio tiene el secreto `REVE_API_KEY` (Settings → Secrets and variables → Actions). Sin él se publica con los datos que haya en el repositorio. Si la descarga falla, la app se publica con los datos anteriores y la ejecución acaba en rojo para que GitHub avise.
+Cada madrugada (no al subir cambios, para no gastar el límite) descarga de REVE las electrolineras y sus precios, si el repositorio tiene el secreto `REVE_API_KEY` (Settings → Secrets and variables → Actions). Sin él se publica con los datos que haya en el repositorio. Si la descarga falla, la app se publica con los datos anteriores y la ejecución acaba en rojo para que GitHub avise.
 
 GitHub detiene las tareas programadas de los repositorios públicos tras 60 días sin actividad; si eso ocurre, se reactivan desde la pestaña Actions.
 
